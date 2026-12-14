@@ -1,0 +1,106 @@
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+// Comment out the next line to disable Serial Monitor and save RAM/CPU
+#define DEBUG_SERIAL
+
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+#define OLED_ADDR 0x3C
+
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+
+constexpr uint8_t MPU_ADDR = 0x68;
+constexpr float ACCEL_SCALE = 9.80665f / 16384.0f; // +/- 2g to m/s^2
+constexpr float GYRO_SCALE = 1.0f / 131.0f;        // +/- 250 dps to deg/s
+constexpr uint16_t UPDATE_INTERVAL_MS = 100;
+
+uint32_t lastUpdate = 0;
+
+void writeReg(uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(reg);
+  Wire.write(val);
+  Wire.endTransmission(true);
+}
+
+// Safely reads a big-endian 16-bit signed integer from I2C
+inline int16_t read16() {
+  uint8_t hi = Wire.read();
+  uint8_t lo = Wire.read();
+  return (int16_t)((hi << 8) | lo);
+}
+
+void setup() {
+#ifdef DEBUG_SERIAL
+  Serial.begin(115200);
+#endif
+
+  Wire.begin();
+  writeReg(0x6B, 0x00); // Wake up MPU6050
+  writeReg(0x1C, 0x00); // Accel +/- 2g
+  writeReg(0x1B, 0x00); // Gyro +/- 250 deg/s
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) {
+#ifdef DEBUG_SERIAL
+    Serial.println(F("SSD1306 init failed"));
+#endif
+    while (true);
+  }
+
+  Wire.setClock(400000); // Bump I2C bus to 400 kHz Fast Mode
+
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+}
+
+void loop() {
+  uint32_t now = millis();
+  if (now - lastUpdate < UPDATE_INTERVAL_MS) return;
+  lastUpdate = now;
+
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(0x3B); // ACCEL_XOUT_H
+  Wire.endTransmission(false);
+
+  if (Wire.requestFrom(MPU_ADDR, (uint8_t)14, (uint8_t)true) != 14) return;
+
+  float ax = read16() * ACCEL_SCALE;
+  float ay = read16() * ACCEL_SCALE;
+  float az = read16() * ACCEL_SCALE;
+  read16(); // Discard temperature register
+  float gx = read16() * GYRO_SCALE;
+  float gy = read16() * GYRO_SCALE;
+  float gz = read16() * GYRO_SCALE;
+
+  // Render to OLED
+  display.clearDisplay();
+  display.setCursor(0, 0);
+  display.println(F("MPU6050 IMU"));
+  display.println(F("---------------------"));
+
+  display.println(F("Acc [m/s^2]:"));
+  display.print(F("X:")); display.print(ax, 1);
+  display.print(F(" Y:")); display.print(ay, 1);
+  display.print(F(" Z:")); display.println(az, 1);
+
+  display.println();
+  display.println(F("Gyro [deg/s]:"));
+  display.print(F("X:")); display.print(gx, 1);
+  display.print(F(" Y:")); display.print(gy, 1);
+  display.print(F(" Z:")); display.println(gz, 1);
+  display.display();
+
+#ifdef DEBUG_SERIAL
+  Serial.print(F("Acc: "));
+  Serial.print(ax, 2); Serial.print(F(", "));
+  Serial.print(ay, 2); Serial.print(F(", "));
+  Serial.print(az, 2);
+  Serial.print(F(" | Gyro: "));
+  Serial.print(gx, 2); Serial.print(F(", "));
+  Serial.print(gy, 2); Serial.print(F(", "));
+  Serial.println(gz, 2);
+#endif
+}

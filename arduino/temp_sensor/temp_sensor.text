@@ -1,0 +1,29 @@
+const int sensorPin = A0;
+
+void setup() {
+  Serial.begin(9600);
+  Serial.println("TMP36 Sensor Test");
+}
+
+void loop() {
+  // Read raw 10-bit ADC value (0 to 1023)
+  int sensorVal = analogRead(sensorPin);
+
+  // Convert ADC reading to voltage (5.0V reference)
+  float voltage = sensorVal * (5.0 / 1023.0);
+
+  // TMP36 outputs 500mV (0.5V) at 0°C and scales by 10mV (0.01V) per °C
+  float tempC = (voltage - 0.5) * 100.0;
+
+  // Convert Celsius to Fahrenheit
+  float tempF = (tempC * 9.0 / 5.0) + 32.0;
+
+  // Print results to Serial Monitor
+  Serial.print("Temperature: ");
+  Serial.print(tempC);
+  Serial.print(" C (");
+  Serial.print(tempF);
+  Serial.println(" F)");
+
+  delay(2000);
+}
